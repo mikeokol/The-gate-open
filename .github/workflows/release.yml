@@ -1,0 +1,25 @@
+name: release
+# Opens the current job's issue and rewrites the STATE issue. Always runs main's code.
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 13 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Issue the current job and rewrite STATE
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: /usr/bin/python3 -I gate/issues.py release --repo-name "$REPO" --trusted .

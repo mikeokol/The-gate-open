@@ -1,0 +1,38 @@
+name: submit
+# Judges work. A submission is an issue titled "[submit <job id>]", opened by the worker.
+# Issue events always run main's version of this file and main's code. Each issue is judged once.
+on:
+  issues:
+    types: [opened]
+permissions: {}
+jobs:
+  judge:
+    if: startsWith(github.event.issue.title, '[submit ')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Read which jobs are done (labels only GitHub Actions can add)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          T="$RUNNER_TEMP/gate"; mkdir -p "$T"; chmod 700 "$T"
+          /usr/bin/python3 -I gate/issues.py ledger --repo-name "$REPO" --trusted . --out "$T/ledger.json"
+      - name: Judge (no token in this step; the submitted code runs as nobody)
+        run: |
+          set -euo pipefail
+          /usr/bin/python3 -I gate/judge_issue.py --event "$GITHUB_EVENT_PATH" --trusted . \
+            --ledger "$RUNNER_TEMP/gate/ledger.json" --out "$RUNNER_TEMP/gate/verdict.json" \
+            --child-prefix "sudo -n -u nobody --" --child-python /usr/bin/python3
+      - name: Record the verdict on the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: /usr/bin/python3 -I gate/issues.py record --repo-name "$REPO" --trusted . --verdict "$RUNNER_TEMP/gate/verdict.json"

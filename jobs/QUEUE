@@ -1,0 +1,6 @@
+# One job id per line, in order. The first id with no work/<id>/ folder on main is the current job.
+# Only the current job can be submitted. Ids starting with P are install probes and are never issued.
+P000
+J001
+J002
+J003

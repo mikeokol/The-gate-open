@@ -1,0 +1,35 @@
+name: gate
+# Decides every pull request to main. A pull request to main always changes the rules
+# (jobs, tests, gate code, workflows, settings); work is submitted as an issue, never here.
+# The required check is the job named "gate". Its code comes from main, not from the pull request.
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Gate decides
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          T="$RUNNER_TEMP/gate"; mkdir -p "$T"; chmod 700 "$T"
+          git show HEAD^1:gate/run_gate.py > "$T/run_gate.py"
+          gh api "repos/$REPO/pulls/$PR_NUMBER/commits" --paginate > "$T/commits.json"
+          /usr/bin/python3 -I "$T/run_gate.py" --repo "$GITHUB_WORKSPACE" --head HEAD \
+            --author "$PR_AUTHOR" --head-sha "$PR_HEAD_SHA" --head-repo "$PR_HEAD_REPO" \
+            --repo-name "$REPO" --commits "$T/commits.json" --tmp "$T"
